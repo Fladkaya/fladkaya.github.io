@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Плавающие карточки</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: transparent;
+    }
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Библиотеки -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const { Engine, World, Bodies, MouseConstraint, Mouse, Constraint } = Matter;
+
+      const container = document.getElementById('canvas-container');
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      if (width === 0 || height === 0) return;
+
+      const engine = Engine.create();
+      engine.world.gravity.y = 0;
+      engine.world.gravity.x = 0;
+      engine.positionIterations = 12;
+      engine.velocityIterations = 8;
+
+      const render = Matter.Render.create({
+        element: container,
+        engine: engine,
+        options: {
+          width: width,
+          height: height,
+          background: 'transparent',
+          wireframes: false,
+          pixelRatio: 1
+        }
+      });
+
+      // Стены по краям
+      const t = 20;
+      const walls = [
+        Bodies.rectangle(width / 2, -t / 2, width, t, { isStatic: true }),
+        Bodies.rectangle(width / 2, height + t / 2, width, t, { isStatic: true }),
+        Bodies.rectangle(-t / 2, height / 2, t, height, { isStatic: true }),
+        Bodies.rectangle(width + t / 2, height / 2, t, height, { isStatic: true })
+      ];
+
+      function createBody(x, y, w, h, url) {
+        return Bodies.rectangle(x, y, w, h, {
+          chamfer: { radius: 10 },
+          restitution: 0.7,
+          friction: 0.001,
+          frictionStatic: 0.0001,
+          density: 0.0003,
+          render: {
+            sprite: {
+              texture: url.trim(),
+              xScale: 1,
+              yScale: 1
+            }
+          }
+        });
+      }
+
+      // Ваши карточки
+      const animation = createBody(width * 0.3, height * 0.3, 115, 30, 'https://static.tildacdn.com/tild6131-3239-4864-a239-613139616433/photo.svg');
+      const client = createBody(width * 0.7, height * 0.3, 205, 30, 'https://static.tildacdn.com/tild3431-3537-4662-b533-643335633639/photo.svg');
+      const web = createBody(width * 0.2, height * 0.6, 128, 30, 'https://static.tildacdn.com/tild3364-3832-4236-a135-373834306539/-.svg');
+      const ux = createBody(width * 0.8, height * 0.6, 85, 30, 'https://static.tildacdn.com/tild6162-3735-4965-b333-386134383730/ux.svg');
+      const neyroset = createBody(width * 0.5, height * 0.45, 119, 30, 'https://static.tildacdn.com/tild3863-6636-4161-b135-636261343334/photo.svg');
+      const portfolio = createBody(width * 0.4, height * 0.25, 122, 30, 'https://static.tildacdn.com/tild3337-3064-4366-b233-656436616636/photo.svg');
+      const praktika = createBody(width * 0.6, height * 0.7, 106, 30, 'https://static.tildacdn.com/tild3530-3733-4630-b964-373235663136/photo.svg');
+      const sale = createBody(width * 0.5, height * 0.45, 108, 30, 'https://static.tildacdn.com/tild3831-3461-4638-b438-343862666236/photo.svg');
+      const prodvijenie = createBody(width * 0.5, height * 0.45, 143, 30, 'https://static.tildacdn.com/tild3136-3731-4130-b765-636338326638/photo.svg');
+      const tildu = createBody(width * 0.3, height * 0.5, 77, 30, 'https://static.tildacdn.com/tild3739-3139-4664-b065-343331336136/photo.svg');
+      const figma = createBody(width * 0.2, height * 0.45, 79, 30, 'https://static.tildacdn.com/tild6361-3838-4133-b439-353737363238/photo.svg');
+
+      const floatingBodies = [
+        animation, client, web, ux, neyroset,
+        portfolio, praktika, sale, prodvijenie, tildu, figma
+      ];
+
+      // Пружины между всеми парами
+      const constraints = [];
+      for (let i = 0; i < floatingBodies.length; i++) {
+        for (let j = i + 1; j < floatingBodies.length; j++) {
+          const c = Constraint.create({
+            bodyA: floatingBodies[i],
+            bodyB: floatingBodies[j],
+            stiffness: 0.005,
+            damping: 0.03,
+            render: { visible: false }
+          });
+          constraints.push(c);
+        }
+      }
+
+      const targets = floatingBodies.map(body => ({
+        x: body.position.x,
+        y: body.position.y,
+        body: body
+      }));
+
+      World.add(engine.world, [...walls, ...floatingBodies, ...constraints]);
+
+      // Дрейф
+      const driftForces = floatingBodies.map(() => ({ x: 0, y: 0 }));
+      let lastDriftUpdate = 0;
+      function updateDriftForces() {
+        const now = Date.now();
+        if (now - lastDriftUpdate > 2500) {
+          for (let i = 0; i < floatingBodies.length; i++) {
+            driftForces[i] = {
+              x: (Math.random() - 0.5) * 0.0008,
+              y: (Math.random() - 0.5) * 0.0008
+            };
+          }
+          lastDriftUpdate = now;
+        }
+      }
+
+      // Основной цикл
+      gsap.ticker.add(() => {
+        updateDriftForces();
+        targets.forEach((target, i) => {
+          const body = target.body;
+          if (!body.isStatic && !body.isSleeping) {
+            const dx = target.x - body.position.x;
+            const dy = target.y - body.position.y;
+            const vx = dx * 0.06 + driftForces[i].x;
+            const vy = dy * 0.06 + driftForces[i].y;
+            Matter.Body.setVelocity(body, { x: vx, y: vy });
+          }
+        });
+      });
+
+      // Перетаскивание
+      const mouse = Mouse.create(render.canvas);
+      const mouseConstraint = MouseConstraint.create(engine, {
+        mouse: mouse,
+        constraint: {
+          stiffness: 0.4,
+          damping: 0.1,
+          render: { visible: false }
+        }
+      });
+      World.add(engine.world, mouseConstraint);
+      render.mouse = mouse;
+
+      // Запуск
+      Matter.Engine.run(engine);
+      Matter.Render.run(render);
+
+      // Адаптация при изменении размера (редко нужно во iframe, но на всякий)
+      window.addEventListener('resize', () => {
+        const newWidth = container.clientWidth;
+        const newHeight = container.clientHeight;
+        if (newWidth > 0 && newHeight > 0) {
+          render.options.width = newWidth;
+          render.options.height = newHeight;
+          render.canvas.width = newWidth;
+          render.canvas.height = newHeight;
+          render.canvas.style.width = newWidth + 'px';
+          render.canvas.style.height = newHeight + 'px';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
